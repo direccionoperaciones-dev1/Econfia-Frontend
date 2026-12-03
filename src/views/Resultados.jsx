@@ -190,14 +190,32 @@ function FloatingActionsPortal({
         return;
       }
 
-      let url;
-      // Solo para el PDF resumen (tipo === 3)
-      if (tipo === 3) {
-        url = `${apiUrl}/api/generar_consolidado_full/${consultaId}/3/`;
-      } else {
-        url = `${apiUrl}/api/generar_consolidado_full/${consultaId}/${tipo}/`;
+      // CC-015: el backend exige sesión, así que se descarga con el token
+      // (antes se abría la URL sin autenticación con window.open).
+      const url = `${apiUrl}/api/generar_consolidado_full/${consultaId}/${tipo}/`;
+      const res = await fetch(url, {
+        method: "GET",
+        headers: token ? { Authorization: `Token ${token}` } : {},
+      });
+
+      if (!res.ok) {
+        throw new Error(`Error al descargar PDF: ${res.status}`);
       }
-      window.open(url, "_blank", "noopener,noreferrer");
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename\*?=(?:UTF-8''|"?)([^";]+)/i);
+      const filename = match?.[1]
+        ? decodeURIComponent(match[1])
+        : `consolidado_${consultaId}_${tipo}.pdf`;
+
+      const link = document.createElement("a");
+      link.href = window.URL.createObjectURL(blob);
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(link.href);
       setOpen(false);
     } catch (error) {
       console.error("Error al descargar PDF:", error);
